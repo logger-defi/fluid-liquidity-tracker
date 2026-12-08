@@ -27,49 +27,63 @@ try {
   await send('Page.navigate', { url: fileUrl }); await sleep(2000);
   check('Opened as file:// (origin null)', (await ev('location.protocol+" "+origin')) === 'file: null');
   // RPC endpoints from null origin
-  const rpcs = await ev(`(async()=>{const L=['https://ethereum-rpc.publicnode.com','https://mainnet.gateway.tenderly.co','https://eth-mainnet.public.blastapi.io','https://rpc.mevblocker.io'];const o={};for(const u of L){try{const s=await DLM_CORE.readSnapshot(u,{wallet:'',mode:'general',threshold:1n});o[u]='OK block '+s.blockNumber+' free '+DLM_CORE.fmtUsdc(s.liquidity)}catch(e){o[u]='FAIL '+e.message}}return o})()`);
+  const rpcs = await ev(`(async()=>{const L=['https://ethereum-rpc.publicnode.com','https://mainnet.gateway.tenderly.co','https://eth-mainnet.public.blastapi.io','https://rpc.mevblocker.io'];const o={};for(const u of L){try{const s=await DLM_CORE.readSnapshot(u,{wallet:'',mode:'general',threshold:1n});o[u]='OK block '+s.blockNumber+' USDC '+DLM_CORE.fmtUsdc(s.liquidity,{maxFrac:2})+' stETH '+DLM_CORE.fmtEth(s.ethLiquidity,{maxFrac:2})}catch(e){o[u]='FAIL '+e.message}}return o})()`);
   for (const [u, r] of Object.entries(rpcs)) check('RPC ' + u, r.startsWith('OK'), r);
   const tg = await ev(`(async()=>{try{const r=await fetch('https://api.telegram.org/bot000000:INVALIDTOKENFORCORSPROBE000000/sendMessage',{method:'POST',body:new URLSearchParams({chat_id:'1',text:'x'})});const j=await r.json();return 'HTTP '+r.status+' '+j.description}catch(e){return 'FAIL '+e.message}})()`);
   check('Telegram API reachable from file:// (response readable)', /^HTTP 40[14]/.test(tg), tg);
   // Intercept Telegram in-page to count deliveries (no real bot needed)
-  await ev(`(()=>{window.__f=window.fetch;window.__tg=[];window.fetch=(u,i)=>{if(String(u).startsWith('https://api.telegram.org/')){u=String(u);if(u.includes('/getMe'))return Promise.resolve(new Response('{"ok":true,"result":{"username":"Test_bot"}}'));if(u.includes('/getUpdates'))return Promise.resolve(new Response('{"ok":true,"result":[{"update_id":1,"message":{"chat":{"id":42,"first_name":"T"}}}]}'));window.__tg.push(String(i.body));return Promise.resolve(new Response(JSON.stringify({ok:true,result:{}}),{status:200}))}return window.__f(u,i)}})()`);
+  await ev(`(()=>{window.__f=window.fetch;window.__tg=[];window.fetch=(u,i)=>{if(String(u).startsWith('https://api.telegram.org/')){u=String(u);if(u.includes('/getMe'))return Promise.resolve(new Response('{"ok":true,"result":{"username":"Test_bot"}}'));if(u.includes('/getUpdates'))return Promise.resolve(new Response('{"ok":true,"result":[{"update_id":1,"message":{"chat":{"id":424242,"first_name":"T"}}}]}'));window.__tg.push(String(i.body));return Promise.resolve(new Response(JSON.stringify({ok:true,result:{}}),{status:200}))}return window.__f(u,i)}})()`);
   await ev(`(()=>{const t=document.getElementById('inTok');t.value='123456:TESTTOKENTESTTOKENTESTTOKENTESTTOKEN';t.dispatchEvent(new Event('input'));document.getElementById('btnConnect').click()})()`); await sleep(800);
-  check('Connect Telegram → chat detected automatically', /Подключено/.test(await ev(T('tgMsg'))), await ev(T('tgMsg')));
+  check('Connect Telegram → chat detected automatically', /Готово/.test(await ev(T('tgMsg'))), await ev(T('tgMsg')));
   await click('#btnTgTest'); await sleep(500);
   check('Test message button → delivered', /Доставлено/.test(await ev(T('tgMsg'))), await ev(T('tgMsg')));
   await ev('window.__tg=[]');
   // Threshold 500 (above current) → no message
-  await click('[data-thr="500"]'); await click('#btnCheck'); await sleep(5000);
-  const a = await ev(`({v:${T('vLiq')},tag:${T('stTag')},n:${T('nLiq')},tg:window.__tg.length})`);
+  // Two vault cards are rendered; ETH notifications off for the USDC scenario
+  check('Two cards: USDC and ETH', !!(await ev(`!!document.getElementById('card_usdc')&&!!document.getElementById('card_eth')`)));
+  await ev(`(()=>{const c=document.getElementById('on_eth');c.checked=false;c.dispatchEvent(new Event('change'))})()`);
+  await click('[data-v="usdc"][data-thr="500"]'); await click('#btnCheck'); await sleep(5000);
+  const a = await ev(`({v:${T('v_usdc')},tag:${T('tag_usdc')},n:${T('n_usdc')},e:${T('v_eth')},etag:${T('tag_eth')},tg:window.__tg.length})`);
   check('Threshold 500: shows free liquidity, below threshold, no message', /USDC/.test(a.v) && /ниже/.test(a.tag) && a.tg === 0, JSON.stringify(a));
+  check('ETH card shows stETH liquidity, notifications off', /stETH/.test(a.e) && /выкл/.test(a.etag), a.e + ' | ' + a.etag);
   await shot('ui_below.png');
   // Custom threshold 50 (below current ~67) → exactly one message
-  await ev(`(()=>{document.getElementById('inThr').value='50';document.getElementById('btnThr').click()})()`); await click('#btnCheck'); await sleep(5000);
+  await ev(`(()=>{document.getElementById('in_usdc').value='0.01';document.getElementById('ok_usdc').click()})()`); await click('#btnCheck'); await sleep(5000);
   await click('#btnCheck'); await sleep(5000);
-  const b = await ev(`({tag:${T('stTag')},sent:${T('nSent')},tg:window.__tg.length,body:decodeURIComponent((window.__tg[0]||'').replace(/\\+/g,' '))})`);
-  check('Threshold 50 reached: one Telegram message, no repeat on next check', b.tg === 1 && /достигнут/.test(b.tag), JSON.stringify({ tag: b.tag, sent: b.sent, tg: b.tg }));
-  check('Message text', /свободная ликвидность достигла порога/.test(b.body) && /Порог: 50/.test(b.body), b.body.replace(/\n/g, ' | ').slice(0, 300));
+  const b = await ev(`({tag:${T('tag_usdc')},sent:${T('sent_usdc')},tg:window.__tg.length,body:decodeURIComponent((window.__tg[0]||'').replace(/\\+/g,' '))})`);
+  check('Threshold 0.01 reached: one Telegram message, no repeat on next check', b.tg === 1 && /достигнут/.test(b.tag), JSON.stringify({ tag: b.tag, sent: b.sent, tg: b.tg }));
+  check('Message text', /Fluid Lite USDC — свободная ликвидность достигла порога/.test(b.body) && /Порог: 0,01 USDC/.test(b.body), b.body.replace(/\n/g, ' | ').slice(0, 300));
   await shot('ui_reached.png');
   // Back above → rearm, then below again → new message
-  await click('[data-thr="1000"]'); await click('#btnCheck'); await sleep(5000);
-  await ev(`(()=>{document.getElementById('inThr').value='60';document.getElementById('btnThr').click()})()`); await click('#btnCheck'); await sleep(5000);
+  await click('[data-v="usdc"][data-thr="1000"]'); await click('#btnCheck'); await sleep(5000);
+  await ev(`(()=>{document.getElementById('in_usdc').value='0.02';document.getElementById('ok_usdc').click()})()`); await click('#btnCheck'); await sleep(5000);
   check('New threshold reached again → new message', (await ev('window.__tg.length')) === 2, 'messages=' + await ev('window.__tg.length'));
+  // ETH: turn on with threshold 1 stETH (below current) → one ETH message, separate from USDC
+  await ev(`(()=>{const c=document.getElementById('on_eth');c.checked=true;c.dispatchEvent(new Event('change'))})()`);
+  await click('[data-v="eth"][data-thr="1"]'); await sleep(6000); await click('#btnCheck'); await sleep(5000);
+  const e1 = await ev(`({n:window.__tg.length,body:decodeURIComponent((window.__tg[2]||'').replace(/\\+/g,' ')),tag:${T('tag_eth')}})`);
+  check('ETH threshold reached → one ETH message, no repeat', e1.n === 3 && /Fluid Lite ETH — свободная ликвидность/.test(e1.body) && /Порог: 1 stETH/.test(e1.body), JSON.stringify(e1).slice(0, 300));
+  await ev(`(()=>{const c=document.getElementById('on_eth');c.checked=false;c.dispatchEvent(new Event('change'))})()`);
   // Intervals
   for (const [s, txt] of [['60', '1 мин'], ['600', '10 мин'], ['1800', '30 мин'], ['custom:45', '45 мин'], ['custom:120', '2 ч']]) { if (s.startsWith('custom:')) await ev(`(()=>{document.getElementById('inInt').value='${s.slice(7)}';document.getElementById('btnInt').click()})()`); else await click(`[data-int="${s}"]`); await click('#btnRun'); await sleep(4500); const r = await ev(`({run:${T('runTxt')},next:${T('nextTxt')}})`); check('Interval ' + txt, r.run.includes(txt) && r.next !== '—', JSON.stringify(r)); await click('#btnRun'); }
   check('Stop', (await ev(T('runTxt'))) === 'Остановлен');
   // Outage: RPC fetches fail → error banner, no message, value not zeroed
   const before = await ev('window.__tg.length');
   await ev(`(()=>{const g=window.fetch;window.__g=g;window.fetch=(u,i)=>String(u).includes('telegram')?g(u,i):Promise.reject(new TypeError('Failed to fetch'))})()`);
-  await ev(`(()=>{document.getElementById('inThr').value='1';document.getElementById('btnThr').click()})()`); await click('#btnCheck'); await sleep(3000);
-  const c = await ev(`({ban:${T('banner')},tag:${T('stTag')},v:${T('vLiq')},tg:window.__tg.length})`);
+  await ev(`(()=>{document.getElementById('in_usdc').value='0.01';document.getElementById('ok_usdc').click()})()`); await click('#btnCheck'); await sleep(3000);
+  const c = await ev(`({ban:${T('banner')},tag:${T('tag_usdc')},v:${T('v_usdc')},tg:window.__tg.length})`);
   check('RPC outage: error shown, marked stale, no message, not zero', /не удалась/.test(c.ban) && /устарело/.test(c.tag) && c.tg === before && !/^0 /.test(c.v), JSON.stringify(c).slice(0, 300));
   await ev('window.fetch=window.__g'); await click('#btnCheck'); await sleep(5000);
   check('Recovery: fresh check clears error', !(await ev(T('banner'))), await ev(T('rpcTxt')));
   // Invalid input & secrets
-  await ev(`(()=>{document.getElementById('inThr').value='-5';document.getElementById('btnThr').click()})()`);
+  await ev(`(()=>{document.getElementById('in_eth').value='-5';document.getElementById('ok_eth').click()})()`);
   await ev(`(()=>{document.getElementById('inInt').value='0';document.getElementById('btnInt').click()})()`);
   check('Invalid custom interval rejected', !!(await ev(T('errInt'))), await ev(T('errInt')));
-  check('Invalid threshold rejected', !!(await ev(T('errThr'))), await ev(T('errThr')));
+  check('Invalid threshold rejected', !!(await ev(T('err_eth'))), await ev(T('err_eth')));
+  // Settings survive reload (v2 storage), thresholds per vault
+  await ev(`(()=>{document.getElementById('in_eth').value='7.5';document.getElementById('ok_eth').click()})()`);
+  const saved = await ev(`JSON.parse(localStorage.getItem('dlm.simple.v2')).v`);
+  check('Per-vault thresholds saved', saved.usdc.threshold === '0.01' && saved.eth.threshold === '7.5', JSON.stringify(saved));
   check('Token not saved unless "remember" is ticked', !(await ev('JSON.stringify(localStorage)')).includes('TESTTOKEN'));
   await ev(`(()=>{const c=document.getElementById('cbRemember');c.checked=true;c.dispatchEvent(new Event('change'))})()`);
   check('Token saved when "remember" is ticked', (await ev('JSON.stringify(localStorage)')).includes('TESTTOKEN'));

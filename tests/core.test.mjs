@@ -53,6 +53,16 @@ test('USDC amounts: parse/format with BigInt, decimals = 6', () => {
   assert.throws(() => C.decBool('0x' + '2'.padStart(64, '0')));
 });
 
+test('stETH amounts: decimals = 18, BigInt exact', () => {
+  assert.equal(C.parseEth('10').value, 10n ** 19n);
+  assert.equal(C.parseEth('0,5').value, 5n * 10n ** 17n);
+  assert.equal(C.parseEth('0.000000000000000001').value, 1n);
+  assert.equal(C.parseEth('0.0000000000000000001').ok, false);
+  assert.equal(C.parseEth('-1').ok, false);
+  assert.equal(C.fmtEth(18866459110265263000000n, { maxFrac: 2 }).replace(/\s/g, ' '), '18 866,45');
+  assert.equal(C.fmtEth(10n ** 18n), '1');
+  assert.equal(C.parseUsdc('0.0000001').error.includes('USDC'), true);
+});
 test('revert decoding', () => {
   assert.match(C.decodeRevert('0xf72897a8' + (20005).toString(16).padStart(64, '0')).text, /InsufficientIdleFunds/);
   assert.match(C.decodeRevert('0xf72897a8' + (20004).toString(16).padStart(64, '0')).text, /WithdrawalsPaused/);
@@ -90,7 +100,7 @@ test('alert keys separate wallet/mode/threshold', () => {
 /* ---------- mock RPC ---------- */
 const W = '0x1111111111111111111111111111111111111111';
 function mockChain(o) {
-  const st = Object.assign({ chainId: 1, block: 26585274, blockAgeSec: 5, idle: U(67.244), fusdcMax: U(67.244), paused: false, fee: 5n, shares: 1845188038889910357396n, price: 1063762415844630585n, fusdc: '0x9fb7b4477576fe5b32be4c1843afb1e55f251b33', fail: null, calls: [] }, o || {});
+  const st = Object.assign({ chainId: 1, block: 26585274, blockAgeSec: 5, idle: U(67.244), fusdcMax: U(67.244), paused: false, fee: 5n, shares: 1845188038889910357396n, price: 1063762415844630585n, fusdc: '0x9fb7b4477576fe5b32be4c1843afb1e55f251b33', ethIdle: 18866459110265263000000n, ethAsset: '0xae7ab96520de3a18e5e111b5eaab095312d7fe84', fail: null, calls: [] }, o || {});
   const w = n => '0x' + BigInt(n).toString(16).padStart(64, '0');
   const toAssets = sh => sh * st.price / 10n ** 30n;
   const net = sh => { const g = toAssets(sh); return g - (g * st.fee + 9999n) / 10000n; };
@@ -109,6 +119,8 @@ function mockChain(o) {
     if (st.fail === 'callerr') return { ok: true, status: 200, json: async () => ({ jsonrpc: '2.0', id: req.id, error: { code: -32000, message: 'header not found' } }) };
     const { to, data, from } = req.params[0]; const sel = data.slice(0, 10); const arg = i => BigInt('0x' + data.slice(10 + 64 * i, 74 + 64 * i));
     const S = C.SEL;
+    if (sel === S.asset && to.toLowerCase() === C.ADDR.IETH) return ok(w(BigInt(st.ethAsset)));
+    if (sel === S.balanceOf && to.toLowerCase() === C.ADDR.STETH) { assert.equal(data.slice(34).toLowerCase(), C.ADDR.IETH.slice(2)); return ok(w(st.ethIdle)); }
     if (sel === S.isWithdrawalsPaused) return ok(w(st.paused ? 1 : 0));
     if (sel === S.getIdleBalance) return ok(w(st.idle));
     if (sel === S.getWithdrawalFeeBPS) return ok(w(st.fee));
@@ -187,6 +199,15 @@ test('snapshot: no position', async () => {
   assert.equal(inp.meets, false);
 });
 
+test('snapshot: ETH vault free liquidity = stETH held by iETHv2, same block', async () => {
+  const m = mockChain();
+  const s = await read(m, { wallet: '', mode: 'general', threshold: 0n });
+  assert.equal(s.ethLiquidity, 18866459110265263000000n);
+  assert.equal(s.liquidity, U(67.244));
+  const z = await read(mockChain({ ethIdle: 0n }), { wallet: '', mode: 'general', threshold: 0n });
+  assert.equal(z.ethLiquidity, 0n); // true zero is a value, not an error
+  await assert.rejects(read(mockChain({ ethAsset: '0x2222222222222222222222222222222222222222' }), { wallet: '', mode: 'general', threshold: 0n }), e => e.kind === 'unexpected');
+});
 test('failures throw RpcError (never zero liquidity)', async () => {
   const set = { wallet: W, mode: 'personal', threshold: U(500) };
   await assert.rejects(read(mockChain({ chainId: 5 }), set), e => e.kind === 'chain');

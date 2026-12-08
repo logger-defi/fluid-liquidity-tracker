@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src https:; base-uri 'none'; form-action 'none'">
-<title>Fluid Liquidity Tracker — свободная ликвидность Fluid Lite USDC</title>
+<title>Fluid Liquidity Tracker — свободная ликвидность Fluid Lite USDC и ETH</title>
 <style>
 :root{--bg:#0a1430;--bg2:#0e1b3d;--card:#122350;--line:#22397a;--text:#e6edff;--muted:#93a3c8;--accent:#3b82f6;--ok:#22c55e;--warn:#eab308;--bad:#ef4444;--unk:#94a3b8}
 *{box-sizing:border-box}
@@ -27,7 +27,7 @@ h1{font-size:22px;margin:0}
 .lbl{color:var(--muted);font-size:13px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .big{font-size:42px;font-weight:700;margin:6px 0;font-variant-numeric:tabular-nums}
 .big small{font-size:18px;color:var(--muted);font-weight:500}
-.tag{font-size:12px;padding:2px 9px;border-radius:999px;border:1px solid var(--line)}
+.tag{align-self:flex-start;white-space:nowrap;font-size:12px;padding:2px 9px;border-radius:999px;border:1px solid var(--line)}
 .tag.ok{color:#bff5d2;border-color:#1f7a45;background:#0d2b1b}.tag.bad{color:#ffd0d0;border-color:#7a2a2a;background:#2b0f0f}.tag.stale{color:#fff0b3;border-color:#7a6a1a;background:#2a2408}
 .note{color:var(--muted);font-size:13px}
 .panel{margin-top:14px;padding:16px;border-radius:16px;border:1px solid var(--line);background:var(--bg2)}
@@ -56,13 +56,17 @@ summary{cursor:pointer;color:#b9c8ee}
 .step.cur .num{background:var(--accent)}
 .sbody{flex:1;min-width:0}.sbody ol{margin:6px 0;padding-left:20px}.sbody li{margin:3px 0}
 .done-box{padding:12px;border:1px solid #1f7a45;border-radius:12px;background:#0d2b1b}
+.main h3{margin:0;font-size:17px}
+.main .row{margin:8px 0 4px}
+.main label.cb{margin-top:8px}
+.main.off{opacity:.75}
 .botbtn{display:inline-block;font-size:16px;padding:10px 16px;text-decoration:none}
 </style>
 </head>
 <body>
 <div class="wrap">
   <h1>Fluid Liquidity Tracker</h1>
-  <div class="sub">Монитор свободной ликвидности · Fluid Lite · USDC · Ethereum</div>
+  <div class="sub">Монитор свободной ликвидности · Fluid Lite · USDC и ETH · Ethereum</div>
   <div class="chips">
     <span class="chip" id="chipRun"><span class="dot"></span><span id="runTxt">Остановлен</span></span>
     <span class="chip" id="chipRpc"><span class="dot"></span><span>RPC: <b id="rpcTxt">—</b></span></span>
@@ -71,23 +75,9 @@ summary{cursor:pointer;color:#b9c8ee}
   </div>
   <div class="banner" id="banner" aria-live="polite"></div>
 
-  <section class="main" id="mainCard" aria-label="Свободная ликвидность">
-    <div class="lbl"><span>Свободная ликвидность для вывода</span><span class="tag" id="stTag">нет данных</span></div>
-    <div class="big" id="vLiq">—</div>
-    <div class="note" id="nLiq">Загрузка данных из блокчейна…</div>
-    <div class="note" id="nSent"></div>
-  </section>
+  <div id="cards"></div>
 
   <section class="panel">
-    <h2>Порог: сообщение, когда свободно не меньше</h2>
-    <div class="row">
-      <button class="btn" data-thr="100">100</button><button class="btn" data-thr="500">500</button><button class="btn" data-thr="1000">1 000</button><button class="btn" data-thr="2500">2 500</button>
-      <input type="text" id="inThr" placeholder="своя сумма" inputmode="decimal" style="width:130px" aria-label="Свой порог в USDC">
-      <button class="btn" id="btnThr">OK</button>
-      <span class="hint">USDC · сейчас: <b id="thrTxt">—</b></span>
-    </div>
-    <div class="err" id="errThr"></div>
-
     <h2>Как часто проверять</h2>
     <div class="row">
       <button class="btn" data-int="60">1 мин</button><button class="btn" data-int="600">10 мин</button><button class="btn" data-int="1800">30 мин</button>
@@ -157,12 +147,15 @@ summary{cursor:pointer;color:#b9c8ee}
 
   <div class="row" style="margin-top:14px">
     <a class="btn primary" style="text-decoration:none" href="https://fluid.io/1/lite" target="_blank" rel="noopener noreferrer">Открыть Fluid для вывода</a>
-    <a class="btn" style="text-decoration:none" href="https://fluid.io/1/lite/usdc/status" target="_blank" rel="noopener noreferrer">Статус Fluid Lite</a>
+    <a class="btn" style="text-decoration:none" href="https://fluid.io/1/lite/usdc/status" target="_blank" rel="noopener noreferrer">Статус USDC</a>
+    <a class="btn" style="text-decoration:none" href="https://fluid.io/1/lite/eth/status" target="_blank" rel="noopener noreferrer">Статус ETH</a>
   </div>
 
   <details><summary>Как это работает и ограничения</summary>
     <div class="hint">
-      <p>Монитор читает контракт хранилища Fluid Lite USDC (<a href="https://etherscan.io/address/0x273DA948ACa9261043fbdb2a857BC255ECC29012#code" target="_blank" rel="noopener noreferrer">0x273D…9012</a>): свободную ликвидность (<code>getIdleBalance</code>, та же цифра «Assets» у Lite Vault на странице статуса Fluid) с учётом лимита fUSDC и паузы выводов. Вывести можно только из этого свободного остатка.</p>
+      <p><b>USDC.</b> Монитор читает контракт хранилища Fluid Lite USDC (<a href="https://etherscan.io/address/0x273DA948ACa9261043fbdb2a857BC255ECC29012#code" target="_blank" rel="noopener noreferrer">0x273D…9012</a>): свободную ликвидность (<code>getIdleBalance</code>, та же цифра «Assets» у Lite Vault на странице статуса Fluid) с учётом лимита fUSDC и паузы выводов. Вывести можно только из этого свободного остатка.</p>
+      <p><b>ETH.</b> Хранилище Fluid Lite ETH Vault 2 (<a href="https://etherscan.io/address/0xA0D3707c569ff8C87FA923d3823eC5D81c98Be78#code" target="_blank" rel="noopener noreferrer">0xA0D3…Be78</a>) выплачивает stETH только из своего свободного остатка — его монитор и показывает. Цифра «Withdrawable Value» на сайте Fluid обычно больше: она включает средства, которые команда Fluid может дополнительно высвободить из позиций, но мгновенно вывести их нельзя.</p>
+      <p>Пороги и сообщения у каждого хранилища свои. Галочка «Присылать сообщение» включает или выключает уведомления по хранилищу.</p>
       <p>Сообщение отправляется один раз, когда ликвидность достигает порога. Пока она остаётся выше, повторов нет. Когда опускается ниже, следующий подъём даст новое сообщение. Ошибка сети не считается нулём и сообщений не вызывает.</p>
       <p>Работает, пока вкладка открыта и компьютер не спит. После пробуждения проверка выполняется сразу. Ликвидность может уйти раньше, чем вы отправите транзакцию.</p>
       <p>Только чтение: нет кошелька, ключей, подписи и транзакций. Токен отправляется только на api.telegram.org.</p>
@@ -172,20 +165,23 @@ summary{cursor:pointer;color:#b9c8ee}
 </div>
 
 <script id="core">
-/* DeFi Liquidity Monitor — core logic (no DOM). Read-only. Version 1.0.0
+/* DeFi Liquidity Monitor — core logic (no DOM). Read-only. Version 2.0.0
    Pure functions + RPC client + snapshot reader. Tested by tests/core.test.mjs. */
 (function (G) {
   'use strict';
 
-  const VERSION = '1.0.0';
+  const VERSION = '2.0.0';
   const CHAIN_ID = 1n;
   const USDC_DECIMALS = 6;
+  const ETH_DECIMALS = 18;
 
   // Addresses verified on-chain 2026-12-08 (see RESEARCH.md)
   const ADDR = {
     VAULT: '0x273da948aca9261043fbdb2a857bc255ecc29012', // FluidLiteVaultProxy (ERC1967/UUPS), token fLiteUSD
     FUSDC: '0x9fb7b4477576fe5b32be4c1843afb1e55f251b33', // Fluid fUSDC (ERC-4626), vault.getFUSDC()
-    USDC:  '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48'  // USDC, vault.asset()
+    USDC:  '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48', // USDC, vault.asset()
+    IETH:  '0xa0d3707c569ff8c87fa923d3823ec5d81c98be78', // Fluid Lite ETH Vault 2 = Instadapp ETH v2 (iETHv2), InfiniteProxy
+    STETH: '0xae7ab96520de3a18e5e111b5eaab095312d7fe84'  // Lido stETH = iETHv2.asset(); withdrawals pay out of the vault's own stETH balance
   };
 
   // Function selectors (keccak256 of signature, first 4 bytes) — verified in tests
@@ -302,23 +298,29 @@ summary{cursor:pointer;color:#b9c8ee}
     return { name: 'unknown', text: 'неизвестный revert ' + sel };
   }
 
-  /* ---------- Amounts (BigInt, 6 decimals) ---------- */
-  function parseUsdc(raw) {
+  /* ---------- Amounts (BigInt fixed-point: USDC 6 decimals, stETH 18) ---------- */
+  function parseAmount(raw, dec, sym) {
     let s = String(raw == null ? '' : raw).trim().replace(/[\s  _]/g, '').replace(',', '.');
     if (!s) return { ok: false, error: 'Введите сумму' };
     if (!/^\d+(\.\d+)?$/.test(s)) return { ok: false, error: 'Сумма должна быть положительным числом' };
     const [i, f = ''] = s.split('.');
-    if (f.length > USDC_DECIMALS) return { ok: false, error: 'Не более 6 знаков после запятой (decimals USDC = 6)' };
-    const v = BigInt(i) * 10n ** 6n + BigInt((f + '000000').slice(0, 6));
+    if (f.length > dec) return { ok: false, error: 'Не более ' + dec + ' знаков после запятой (decimals ' + sym + ' = ' + dec + ')' };
+    const D = BigInt(dec);
+    const v = BigInt(i) * 10n ** D + BigInt((f + '0'.repeat(dec)).slice(0, dec));
     if (v <= 0n) return { ok: false, error: 'Сумма должна быть больше нуля' };
-    if (v > 10n ** 18n) return { ok: false, error: 'Слишком большая сумма' };
+    if (v > 10n ** (12n + D)) return { ok: false, error: 'Слишком большая сумма' };
     return { ok: true, value: v };
   }
-  function fmtUsdc(v, opts) {
+  const parseUsdc = raw => parseAmount(raw, USDC_DECIMALS, 'USDC');
+  const parseEth = raw => parseAmount(raw, ETH_DECIMALS, 'stETH');
+  const fmtUsdc = (v, opts) => fmtUnits(v, USDC_DECIMALS, opts);
+  const fmtEth = (v, opts) => fmtUnits(v, ETH_DECIMALS, opts);
+  function fmtUnits(v, dec, opts) {
     if (v === null || v === undefined) return '—';
-    const o = Object.assign({ maxFrac: 6, minFrac: 0 }, opts || {});
+    const o = Object.assign({ maxFrac: dec, minFrac: 0 }, opts || {});
+    const U = 10n ** BigInt(dec);
     let b = BigInt(v); const neg = b < 0n; if (neg) b = -b;
-    const int = b / 1000000n; let frac = (b % 1000000n).toString().padStart(6, '0').slice(0, o.maxFrac);
+    const int = b / U; let frac = (b % U).toString().padStart(dec, '0').slice(0, o.maxFrac);
     while (frac.length > o.minFrac && frac.endsWith('0')) frac = frac.slice(0, -1);
     const intS = int.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
     return (neg ? '−' : '') + intS + (frac ? ',' + frac : '');
@@ -397,12 +399,14 @@ summary{cursor:pointer;color:#b9c8ee}
       catch (e) { if (e instanceof RevertError) throw new RpcError('Неожиданный revert view-функции: ' + e.decoded.text, 'unexpected'); throw e; }
     };
 
-    const [pausedH, idleH, feeH, fusdcH, fMaxH] = await Promise.all([
+    const [pausedH, idleH, feeH, fusdcH, fMaxH, ethAssetH, ethIdleH] = await Promise.all([
       view(ADDR.VAULT, SEL.isWithdrawalsPaused),
       view(ADDR.VAULT, SEL.getIdleBalance),
       view(ADDR.VAULT, SEL.getWithdrawalFeeBPS),
       view(ADDR.VAULT, SEL.getFUSDC),
-      view(ADDR.FUSDC, SEL.maxWithdraw + encAddr(ADDR.VAULT))
+      view(ADDR.FUSDC, SEL.maxWithdraw + encAddr(ADDR.VAULT)),
+      view(ADDR.IETH, SEL.asset),
+      view(ADDR.STETH, SEL.balanceOf + encAddr(ADDR.IETH))
     ]);
     const snap = {
       ok: true, rpc: hostOf(url), blockNumber, blockTs, ageSec, readAt: o.now(),
@@ -414,6 +418,10 @@ summary{cursor:pointer;color:#b9c8ee}
     if (snap.feeBps > 50n) throw new RpcError('Комиссия вывода вне допустимого диапазона: ' + snap.feeBps, 'unexpected');
     // General liquidity = what the vault can currently pay out: idle fUSDC assets, capped by fUSDC withdrawable limit
     snap.liquidity = snap.paused ? 0n : (snap.idle < snap.fusdcMax ? snap.idle : snap.fusdcMax);
+    // ETH Vault 2 (iETHv2): withdraw()/redeem() check only the owner's position, then transfer stETH from the
+    // vault's own balance (OZ ERC4626 _withdraw). So the instantly withdrawable amount = stETH.balanceOf(vault).
+    if (decAddr(ethAssetH) !== ADDR.STETH) throw new RpcError('Базовый актив ETH-хранилища изменился (' + decAddr(ethAssetH) + ') — требуется повторное исследование', 'unexpected');
+    snap.ethLiquidity = decUint(ethIdleH);
 
     if (settings.wallet) {
       const w = settings.wallet;
@@ -469,7 +477,7 @@ summary{cursor:pointer;color:#b9c8ee}
   }
 
   const API = { VERSION, CHAIN_ID, ADDR, SEL, ERR_SEL, LITE_ERRORS, keccak256Hex, validateAddress, shortAddr, encAddr, encUint, decUint, decBool, decAddr, decodeRevert,
-    parseUsdc, fmtUsdc, toNum6, alertStep, alertKey, rpcCall, readSnapshot, signalInput, RpcError, RevertError, hostOf };
+    parseAmount, parseUsdc, parseEth, fmtUnits, fmtUsdc, fmtEth, toNum6, alertStep, alertKey, rpcCall, readSnapshot, signalInput, RpcError, RevertError, hostOf };
   G.DLM_CORE = API;
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
@@ -484,33 +492,74 @@ const $ = id => document.getElementById(id);
 // Verified 2026-12-08 from file:// (origin null) in Chrome: CORS OK, eth_call at a block tag OK.
 // Rejected: 1rpc.io (timeouts), eth.drpc.org (HTTP 429), rpc.flashbots.net (HTTP 403), eth.blockrazor.xyz (CORS), rpc.ankr.com (API key).
 const RPCS = ['https://ethereum-rpc.publicnode.com', 'https://mainnet.gateway.tenderly.co', 'https://eth-mainnet.public.blastapi.io', 'https://rpc.mevblocker.io'];
-const LS = 'dlm.simple.v1';
+const LS = 'dlm.simple.v2', LS_OLD = 'dlm.simple.v1';
+const VAULTS = {
+  usdc: { name: 'USDC', unit: 'USDC', dec: 6, parse: C.parseUsdc, fmtU: C.fmtUsdc, presets: ['100', '500', '1000', '2500'], def: '500', liq: s => s.liquidity,
+    title: 'Fluid Lite USDC', sub: 'хранилище USDC · вывод в USDC', status: 'https://fluid.io/1/lite/usdc/status' },
+  eth:  { name: 'ETH', unit: 'stETH', dec: 18, parse: C.parseEth, fmtU: C.fmtEth, presets: ['1', '5', '10', '50'], def: '10', liq: s => s.ethLiquidity,
+    title: 'Fluid Lite ETH', sub: 'ETH Vault 2 · вывод в stETH', status: 'https://fluid.io/1/lite/eth/status' }
+};
+const KEYS = Object.keys(VAULTS);
 
 let lsOk = false; try { localStorage.setItem('dlm.t', '1'); localStorage.removeItem('dlm.t'); lsOk = true; } catch (e) {}
-const S = { threshold: 500000000n, interval: 600, chatId: '', chatName: '', token: '', remember: false, running: false, armed: true, lastSent: null };
+const S = { interval: 600, chatId: '', chatName: '', token: '', remember: false, running: false, v: {} };
+for (const k of KEYS) S.v[k] = { on: true, threshold: VAULTS[k].parse(VAULTS[k].def).value, armed: true, lastSent: null };
 let inFlight = false, timer = null, nextAt = null, gen = 0, ep = 0, fails = 0, last = null, lastErr = null;
+const sentMsg = {}; // per-vault status line of the last delivery attempt (this session)
 
 function load() {
   if (!lsOk) return;
   try {
-    const o = JSON.parse(localStorage.getItem(LS) || '{}');
-    const t = C.parseUsdc(o.threshold); if (t.ok) S.threshold = t.value;
+    let o = JSON.parse(localStorage.getItem(LS) || 'null');
+    if (!o) { // migrate settings from version 1 (USDC only)
+      const p = JSON.parse(localStorage.getItem(LS_OLD) || '{}');
+      o = Object.assign({}, p, { v: { usdc: { on: true, threshold: p.threshold, armed: p.armed, lastSent: p.lastSent } } });
+    }
     if (Number.isInteger(o.interval) && o.interval >= 60 && o.interval <= 86400 && o.interval % 60 === 0) S.interval = o.interval;
-    if (typeof o.chatId === 'string' && /^-?\d{3,20}$/.test(o.chatId)) S.chatId = o.chatId; // ignore junk saved by older versions if (typeof o.chatName === 'string') S.chatName = o.chatName;
+    if (typeof o.chatId === 'string' && /^-?\d{3,20}$/.test(o.chatId)) S.chatId = o.chatId; // ignore junk saved by older versions
+    if (typeof o.chatName === 'string') S.chatName = o.chatName;
     if (o.remember && typeof o.token === 'string') { S.remember = true; S.token = o.token; }
-    S.running = !!o.running; S.armed = o.armed !== false; S.lastSent = o.lastSent || null;
+    S.running = !!o.running;
+    for (const k of KEYS) {
+      const x = (o.v || {})[k]; if (!x) continue;
+      const t = VAULTS[k].parse(x.threshold); if (t.ok) S.v[k].threshold = t.value;
+      if (typeof x.on === 'boolean') S.v[k].on = x.on;
+      S.v[k].armed = x.armed !== false; S.v[k].lastSent = x.lastSent || null;
+    }
   } catch (e) {}
 }
+// BigInt fixed-point -> plain decimal string ("1234.5"), for storage
+const plain = (v, dec) => C.fmtUnits(v, dec).replace(/\s/g, '').replace(',', '.').replace('−', '-');
 function save() {
   if (!lsOk) return;
   try {
-    localStorage.setItem(LS, JSON.stringify({ threshold: (Number(S.threshold) / 1e6).toString(), interval: S.interval, chatId: S.chatId, chatName: S.chatName,
-      remember: S.remember, token: S.remember ? S.token : undefined, running: S.running, armed: S.armed, lastSent: S.lastSent }));
+    const v = {}; for (const k of KEYS) v[k] = { on: S.v[k].on, threshold: plain(S.v[k].threshold, VAULTS[k].dec), armed: S.v[k].armed, lastSent: S.v[k].lastSent };
+    localStorage.setItem(LS, JSON.stringify({ interval: S.interval, chatId: S.chatId, chatName: S.chatName,
+      remember: S.remember, token: S.remember ? S.token : undefined, running: S.running, v }));
   } catch (e) {}
 }
-const fmt = v => C.fmtUsdc(v, { maxFrac: 2 });
+const fmtV = (k, v) => VAULTS[k].fmtU(v, { maxFrac: 2 });
 const utc = ms => new Date(ms).toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
 const ivTxt = s => { const m = s / 60; return m < 60 || m % 60 ? m + ' мин' : (m / 60) + ' ч'; };
+
+/* ---------- cards (one per vault) ---------- */
+function buildCards() {
+  $('cards').innerHTML = KEYS.map(k => { const V = VAULTS[k]; return `
+  <section class="main" id="card_${k}" aria-label="Свободная ликвидность ${V.name}">
+    <div class="lbl"><span><h3>${V.title}</h3>${V.sub}</span><span class="tag" id="tag_${k}">нет данных</span></div>
+    <div class="big" id="v_${k}">—</div>
+    <div class="note" id="n_${k}">Загрузка данных из блокчейна…</div>
+    <label class="cb"><input type="checkbox" id="on_${k}"> Присылать сообщение в Telegram, когда свободно не меньше порога</label>
+    <div class="row">
+      ${V.presets.map(p => `<button class="btn" data-v="${k}" data-thr="${p}">${C.fmtUnits(V.parse(p).value, V.dec)}</button>`).join('')}
+      <input type="text" id="in_${k}" placeholder="своя сумма" inputmode="decimal" style="width:120px" aria-label="Свой порог в ${V.unit}">
+      <button class="btn" id="ok_${k}">OK</button>
+      <span class="hint">Порог: <b id="thr_${k}">—</b> ${V.unit}</span>
+    </div>
+    <div class="err" id="err_${k}"></div>
+    <div class="note" id="sent_${k}"></div>
+  </section>`; }).join('');
+}
 
 /* ---------- Telegram (simple POST, no CORS preflight; only api.telegram.org) ---------- */
 async function tgOnce(text) {
@@ -545,33 +594,40 @@ async function tgSend(text) {
 async function check() {
   if (inFlight) return;
   inFlight = true; const myGen = gen; clearTimeout(timer); nextAt = null; renderTimes();
-  const thr = S.threshold; let snap = null, err = null;
+  let snap = null, err = null;
   for (let i = 0; i < RPCS.length && !snap; i++) {
     const url = RPCS[(ep + i) % RPCS.length];
-    try { snap = await C.readSnapshot(url, { wallet: '', mode: 'general', threshold: thr }, { timeoutMs: 10000 }); ep = (ep + i) % RPCS.length; }
+    try { snap = await C.readSnapshot(url, { wallet: '', mode: 'general', threshold: 0n }, { timeoutMs: 10000 }); ep = (ep + i) % RPCS.length; }
     catch (e) { err = e; }
   }
   inFlight = false;
-  if (myGen !== gen) { schedule(0); return; } // threshold changed meanwhile — recheck with the new one
+  if (myGen !== gen) { schedule(0); return; } // settings changed meanwhile — recheck with the new ones
   if (snap) {
     fails = 0; last = snap; lastErr = null;
-    const r = C.alertStep({ armed: S.armed }, { valid: true, meets: snap.liquidity >= thr });
-    S.armed = r.state.armed; save();
-    if (r.fire) notify(snap, thr);
+    for (const k of KEYS) {
+      const x = S.v[k]; if (!x.on) { x.armed = true; continue; }
+      const thr = x.threshold;
+      const r = C.alertStep({ armed: x.armed }, { valid: true, meets: VAULTS[k].liq(snap) >= thr });
+      x.armed = r.state.armed;
+      if (r.fire) notify(k, snap, thr);
+    }
+    save();
   } else { fails++; lastErr = err; }
   render();
   if (S.running) schedule(snap ? S.interval * 1000 : Math.min(60000 * Math.pow(2, fails - 1), S.interval * 1000, 600000));
 }
-async function notify(snap, thr) {
-  const text = '🟢 Fluid Lite USDC — свободная ликвидность достигла порога\n' +
-    'Свободно: ' + fmt(snap.liquidity) + ' USDC\nПорог: ' + fmt(thr) + ' USDC\n' +
+async function notify(k, snap, thr) {
+  const V = VAULTS[k];
+  const text = '🟢 ' + V.title + ' — свободная ликвидность достигла порога\n' +
+    'Свободно: ' + fmtV(k, V.liq(snap)) + ' ' + V.unit + '\nПорог: ' + fmtV(k, thr) + ' ' + V.unit + '\n' +
     'Блок: ' + snap.blockNumber + ' | ' + utc(snap.readAt) + '\nhttps://fluid.io/1/lite\n' +
     'Ликвидность общая для всех вкладчиков и может уйти до вашей транзакции.';
-  $('nSent').className = 'note'; $('nSent').textContent = 'Порог достигнут — отправка в Telegram…';
+  sentMsg[k] = { cls: 'note', text: 'Порог достигнут — отправка в Telegram…' }; render();
   const r = await tgSend(text);
-  if (r.ok) { S.lastSent = Date.now(); save(); }
-  $('nSent').className = r.ok ? 'okmsg' : 'err';
-  $('nSent').textContent = r.ok ? 'Сообщение в Telegram отправлено ' + new Date(S.lastSent).toLocaleString() : 'Порог достигнут, но Telegram не доставил: ' + r.why;
+  if (r.ok) { S.v[k].lastSent = Date.now(); save(); }
+  sentMsg[k] = r.ok ? { cls: 'okmsg', text: 'Сообщение в Telegram отправлено ' + new Date(S.v[k].lastSent).toLocaleString() }
+                    : { cls: 'err', text: 'Порог достигнут, но Telegram не доставил: ' + r.why };
+  render();
 }
 function schedule(ms) {
   clearTimeout(timer);
@@ -588,40 +644,50 @@ function renderTimes() {
   $('nextTxt').textContent = s < 120 ? s + ' с' : s < 7200 ? Math.ceil(s / 60) + ' мин' : (s / 3600).toFixed(1) + ' ч';
 }
 function render() {
-  $('thrTxt').textContent = fmt(S.threshold);
-  document.querySelectorAll('[data-thr]').forEach(b => b.classList.toggle('sel', C.parseUsdc(b.dataset.thr).value === S.threshold));
   let preset = false; document.querySelectorAll('[data-int]').forEach(b => { const on = +b.dataset.int === S.interval; preset = preset || on; b.classList.toggle('sel', on); });
   if (!preset && document.activeElement !== $('inInt')) $('inInt').value = S.interval / 60;
   $('inInt').classList.toggle('sel', !preset);
   $('btnRun').textContent = S.running ? 'Стоп' : 'Старт'; $('btnRun').classList.toggle('primary', !S.running);
   $('chipRun').className = 'chip ' + (S.running ? 's-ok' : ''); $('runTxt').textContent = S.running ? 'Работает · каждые ' + ivTxt(S.interval) : 'Остановлен';
   $('chipRpc').className = 'chip ' + (lastErr ? 's-bad' : last ? 's-ok' : ''); $('rpcTxt').textContent = lastErr ? 'ошибка' : last ? last.rpc : '—';
-  $('banner').textContent = lastErr ? 'Проверка не удалась: ' + lastErr.message + '. Ошибка не считается нулём, сообщения не отправляются. Повтор автоматически.' + (last ? ' Значение ниже — от прошлой успешной проверки.' : '') : '';
-  if (last) {
-    const ok = last.liquidity >= S.threshold, stale = !!lastErr;
-    $('mainCard').className = 'main ' + (stale ? 'stale' : ok ? 'ok' : 'bad');
-    $('stTag').className = 'tag ' + (stale ? 'stale' : ok ? 'ok' : 'bad');
-    $('stTag').textContent = stale ? 'устарело' : ok ? '● порог достигнут' : '✕ ниже порога';
-    $('vLiq').innerHTML = fmt(last.liquidity) + ' <small>USDC</small>';
-    $('nLiq').textContent = (last.paused ? 'Выводы приостановлены контрактом. ' : '') + 'Блок ' + last.blockNumber + ' · ' + utc(last.blockTs * 1000) + ' · ' + last.rpc;
+  $('banner').textContent = lastErr ? 'Проверка не удалась: ' + lastErr.message + '. Ошибка не считается нулём, сообщения не отправляются. Повтор автоматически.' + (last ? ' Значения ниже — от прошлой успешной проверки.' : '') : '';
+  for (const k of KEYS) {
+    const V = VAULTS[k], x = S.v[k];
+    $('thr_' + k).textContent = fmtV(k, x.threshold);
+    $('on_' + k).checked = x.on;
+    document.querySelectorAll(`[data-v="${k}"][data-thr]`).forEach(b => b.classList.toggle('sel', V.parse(b.dataset.thr).value === x.threshold));
+    if (last) {
+      const liq = V.liq(last), ok = liq >= x.threshold, stale = !!lastErr;
+      $('card_' + k).className = 'main ' + (stale ? 'stale' : ok ? 'ok' : 'bad') + (x.on ? '' : ' off');
+      $('tag_' + k).className = 'tag ' + (stale ? 'stale' : ok ? 'ok' : 'bad');
+      $('tag_' + k).textContent = stale ? 'устарело' : (ok ? '● порог достигнут' : '✕ ниже порога') + (x.on ? '' : ' · уведомления выкл.');
+      $('v_' + k).innerHTML = fmtV(k, liq) + ' <small>' + V.unit + '</small>';
+      $('n_' + k).textContent = (k === 'usdc' && last.paused ? 'Выводы приостановлены контрактом. ' : '') + 'Блок ' + last.blockNumber + ' · ' + utc(last.blockTs * 1000) + ' · ' + last.rpc;
+    }
+    const m = sentMsg[k];
+    $('sent_' + k).className = m ? m.cls : 'note';
+    $('sent_' + k).textContent = m ? m.text : x.lastSent ? 'Последнее сообщение в Telegram: ' + new Date(x.lastSent).toLocaleString() : '';
   }
-  if (S.lastSent && !$('nSent').textContent) $('nSent').textContent = 'Последнее сообщение в Telegram: ' + new Date(S.lastSent).toLocaleString();
   renderTimes();
 }
 function changed() { gen++; save(); render(); if (S.running) schedule(0); }
 
 /* ---------- wiring ---------- */
 load();
+buildCards();
 $('ver').textContent = C.VERSION;
 $('inTok').value = S.token; $('cbRemember').checked = S.remember; checkToken();
-const setThr = raw => {
-  const r = C.parseUsdc(raw); $('errThr').textContent = r.ok ? '' : r.error; $('inThr').classList.toggle('invalid', !r.ok);
-  if (!r.ok || r.value === S.threshold) return;
-  S.threshold = r.value; S.armed = true; changed(); // new threshold — fresh check, new message if already reached
+const setThr = (k, raw) => {
+  const r = VAULTS[k].parse(raw); $('err_' + k).textContent = r.ok ? '' : r.error; $('in_' + k).classList.toggle('invalid', !r.ok);
+  if (!r.ok || r.value === S.v[k].threshold) return;
+  S.v[k].threshold = r.value; S.v[k].armed = true; changed(); // new threshold — fresh check, new message if already reached
 };
-document.querySelectorAll('[data-thr]').forEach(b => b.onclick = () => { $('inThr').value = ''; setThr(b.dataset.thr); });
-$('btnThr').onclick = () => setThr($('inThr').value);
-$('inThr').onkeydown = e => { if (e.key === 'Enter') setThr($('inThr').value); };
+for (const k of KEYS) {
+  document.querySelectorAll(`[data-v="${k}"][data-thr]`).forEach(b => b.onclick = () => { $('in_' + k).value = ''; setThr(k, b.dataset.thr); });
+  $('ok_' + k).onclick = () => setThr(k, $('in_' + k).value);
+  $('in_' + k).onkeydown = e => { if (e.key === 'Enter') setThr(k, $('in_' + k).value); };
+  $('on_' + k).onchange = () => { S.v[k].on = $('on_' + k).checked; S.v[k].armed = true; sentMsg[k] = null; changed(); };
+}
 const setInt = sec => { S.interval = sec; $('errInt').textContent = ''; $('inInt').classList.remove('invalid'); changed(); };
 document.querySelectorAll('[data-int]').forEach(b => b.onclick = () => { $('inInt').value = ''; setInt(+b.dataset.int); });
 const customInt = () => {
@@ -711,7 +777,7 @@ async function connect() {
     const done = async chat => {
       clearInterval(pollTimer); pollTimer = null; showSteps = false;
       S.chatId = String(chat.id); S.chatName = [chat.first_name, chat.last_name].filter(Boolean).join(' ') || chat.title || chat.username || ''; save(); renderChat(); checkToken();
-      const r = await tgOnce('✅ Монитор ликвидности Fluid Lite подключён. Сюда придёт сообщение, когда свободная ликвидность достигнет порога.');
+      const r = await tgOnce('✅ Монитор ликвидности Fluid Lite подключён. Сюда придёт сообщение, когда свободная ликвидность USDC или ETH достигнет порога.');
       say(r.ok ? 'okmsg' : 'err', r.ok ? 'Готово! Проверьте Telegram — там сообщение «✅ Монитор ликвидности Fluid Lite подключён».' : 'Чат найден, но отправка не удалась: ' + escH(r.why));
     };
     let f = await findChat();

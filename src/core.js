@@ -1,17 +1,20 @@
-/* DeFi Liquidity Monitor — core logic (no DOM). Read-only. Version 1.0.0
+/* DeFi Liquidity Monitor — core logic (no DOM). Read-only. Version 2.0.0
    Pure functions + RPC client + snapshot reader. Tested by tests/core.test.mjs. */
 (function (G) {
   'use strict';
 
-  const VERSION = '1.0.0';
+  const VERSION = '2.0.0';
   const CHAIN_ID = 1n;
   const USDC_DECIMALS = 6;
+  const ETH_DECIMALS = 18;
 
   // Addresses verified on-chain 2026-12-08 (see RESEARCH.md)
   const ADDR = {
     VAULT: '0x273da948aca9261043fbdb2a857bc255ecc29012', // FluidLiteVaultProxy (ERC1967/UUPS), token fLiteUSD
     FUSDC: '0x9fb7b4477576fe5b32be4c1843afb1e55f251b33', // Fluid fUSDC (ERC-4626), vault.getFUSDC()
-    USDC:  '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48'  // USDC, vault.asset()
+    USDC:  '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48', // USDC, vault.asset()
+    IETH:  '0xa0d3707c569ff8c87fa923d3823ec5d81c98be78', // Fluid Lite ETH Vault 2 = Instadapp ETH v2 (iETHv2), InfiniteProxy
+    STETH: '0xae7ab96520de3a18e5e111b5eaab095312d7fe84'  // Lido stETH = iETHv2.asset(); withdrawals pay out of the vault's own stETH balance
   };
 
   // Function selectors (keccak256 of signature, first 4 bytes) — verified in tests
@@ -128,23 +131,29 @@
     return { name: 'unknown', text: 'неизвестный revert ' + sel };
   }
 
-  /* ---------- Amounts (BigInt, 6 decimals) ---------- */
-  function parseUsdc(raw) {
+  /* ---------- Amounts (BigInt fixed-point: USDC 6 decimals, stETH 18) ---------- */
+  function parseAmount(raw, dec, sym) {
     let s = String(raw == null ? '' : raw).trim().replace(/[\s  _]/g, '').replace(',', '.');
     if (!s) return { ok: false, error: 'Введите сумму' };
     if (!/^\d+(\.\d+)?$/.test(s)) return { ok: false, error: 'Сумма должна быть положительным числом' };
     const [i, f = ''] = s.split('.');
-    if (f.length > USDC_DECIMALS) return { ok: false, error: 'Не более 6 знаков после запятой (decimals USDC = 6)' };
-    const v = BigInt(i) * 10n ** 6n + BigInt((f + '000000').slice(0, 6));
+    if (f.length > dec) return { ok: false, error: 'Не более ' + dec + ' знаков после запятой (decimals ' + sym + ' = ' + dec + ')' };
+    const D = BigInt(dec);
+    const v = BigInt(i) * 10n ** D + BigInt((f + '0'.repeat(dec)).slice(0, dec));
     if (v <= 0n) return { ok: false, error: 'Сумма должна быть больше нуля' };
-    if (v > 10n ** 18n) return { ok: false, error: 'Слишком большая сумма' };
+    if (v > 10n ** (12n + D)) return { ok: false, error: 'Слишком большая сумма' };
     return { ok: true, value: v };
   }
-  function fmtUsdc(v, opts) {
+  const parseUsdc = raw => parseAmount(raw, USDC_DECIMALS, 'USDC');
+  const parseEth = raw => parseAmount(raw, ETH_DECIMALS, 'stETH');
+  const fmtUsdc = (v, opts) => fmtUnits(v, USDC_DECIMALS, opts);
+  const fmtEth = (v, opts) => fmtUnits(v, ETH_DECIMALS, opts);
+  function fmtUnits(v, dec, opts) {
     if (v === null || v === undefined) return '—';
-    const o = Object.assign({ maxFrac: 6, minFrac: 0 }, opts || {});
+    const o = Object.assign({ maxFrac: dec, minFrac: 0 }, opts || {});
+    const U = 10n ** BigInt(dec);
     let b = BigInt(v); const neg = b < 0n; if (neg) b = -b;
-    const int = b / 1000000n; let frac = (b % 1000000n).toString().padStart(6, '0').slice(0, o.maxFrac);
+    const int = b / U; let frac = (b % U).toString().padStart(dec, '0').slice(0, o.maxFrac);
     while (frac.length > o.minFrac && frac.endsWith('0')) frac = frac.slice(0, -1);
     const intS = int.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
     return (neg ? '−' : '') + intS + (frac ? ',' + frac : '');
@@ -223,12 +232,14 @@
       catch (e) { if (e instanceof RevertError) throw new RpcError('Неожиданный revert view-функции: ' + e.decoded.text, 'unexpected'); throw e; }
     };
 
-    const [pausedH, idleH, feeH, fusdcH, fMaxH] = await Promise.all([
+    const [pausedH, idleH, feeH, fusdcH, fMaxH, ethAssetH, ethIdleH] = await Promise.all([
       view(ADDR.VAULT, SEL.isWithdrawalsPaused),
       view(ADDR.VAULT, SEL.getIdleBalance),
       view(ADDR.VAULT, SEL.getWithdrawalFeeBPS),
       view(ADDR.VAULT, SEL.getFUSDC),
-      view(ADDR.FUSDC, SEL.maxWithdraw + encAddr(ADDR.VAULT))
+      view(ADDR.FUSDC, SEL.maxWithdraw + encAddr(ADDR.VAULT)),
+      view(ADDR.IETH, SEL.asset),
+      view(ADDR.STETH, SEL.balanceOf + encAddr(ADDR.IETH))
     ]);
     const snap = {
       ok: true, rpc: hostOf(url), blockNumber, blockTs, ageSec, readAt: o.now(),
@@ -240,6 +251,10 @@
     if (snap.feeBps > 50n) throw new RpcError('Комиссия вывода вне допустимого диапазона: ' + snap.feeBps, 'unexpected');
     // General liquidity = what the vault can currently pay out: idle fUSDC assets, capped by fUSDC withdrawable limit
     snap.liquidity = snap.paused ? 0n : (snap.idle < snap.fusdcMax ? snap.idle : snap.fusdcMax);
+    // ETH Vault 2 (iETHv2): withdraw()/redeem() check only the owner's position, then transfer stETH from the
+    // vault's own balance (OZ ERC4626 _withdraw). So the instantly withdrawable amount = stETH.balanceOf(vault).
+    if (decAddr(ethAssetH) !== ADDR.STETH) throw new RpcError('Базовый актив ETH-хранилища изменился (' + decAddr(ethAssetH) + ') — требуется повторное исследование', 'unexpected');
+    snap.ethLiquidity = decUint(ethIdleH);
 
     if (settings.wallet) {
       const w = settings.wallet;
@@ -295,7 +310,7 @@
   }
 
   const API = { VERSION, CHAIN_ID, ADDR, SEL, ERR_SEL, LITE_ERRORS, keccak256Hex, validateAddress, shortAddr, encAddr, encUint, decUint, decBool, decAddr, decodeRevert,
-    parseUsdc, fmtUsdc, toNum6, alertStep, alertKey, rpcCall, readSnapshot, signalInput, RpcError, RevertError, hostOf };
+    parseAmount, parseUsdc, parseEth, fmtUnits, fmtUsdc, fmtEth, toNum6, alertStep, alertKey, rpcCall, readSnapshot, signalInput, RpcError, RevertError, hostOf };
   G.DLM_CORE = API;
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
