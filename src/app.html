@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src https:; base-uri 'none'; form-action 'none'">
+<title>Fluid Liquidity Tracker — свободная ликвидность Fluid Lite USDC</title>
+<style>
+:root{--bg:#0a1430;--bg2:#0e1b3d;--card:#122350;--line:#22397a;--text:#e6edff;--muted:#93a3c8;--accent:#3b82f6;--ok:#22c55e;--warn:#eab308;--bad:#ef4444;--unk:#94a3b8}
+*{box-sizing:border-box}
+html,body{margin:0;background:linear-gradient(180deg,var(--bg),#071027 70%);color:var(--text);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;min-height:100vh}
+a{color:#8fb7ff}
+.wrap{max-width:760px;margin:0 auto;padding:20px 16px 50px}
+h1{font-size:22px;margin:0}
+.sub{color:var(--muted);margin-top:2px}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.chip{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line);background:var(--bg2);padding:5px 10px;border-radius:999px;font-size:13px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--unk)}
+.s-ok .dot{background:var(--ok)}.s-bad .dot{background:var(--bad)}.s-warn .dot{background:var(--warn)}
+.banner{margin-top:12px;padding:10px 14px;border-radius:10px;border:1px solid #7a1f1f;background:#2a0c0c;color:#ffc9c9;font-size:14px}
+.banner:empty{display:none}
+.main{margin-top:14px;padding:18px;border-radius:16px;border:1px solid var(--line);background:linear-gradient(180deg,var(--card),var(--bg2))}
+.main.ok{border-color:#1f7a45;box-shadow:inset 4px 0 0 var(--ok)}
+.main.bad{box-shadow:inset 4px 0 0 var(--bad)}
+.main.stale{box-shadow:inset 4px 0 0 var(--warn)}
+.lbl{color:var(--muted);font-size:13px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.big{font-size:42px;font-weight:700;margin:6px 0;font-variant-numeric:tabular-nums}
+.big small{font-size:18px;color:var(--muted);font-weight:500}
+.tag{font-size:12px;padding:2px 9px;border-radius:999px;border:1px solid var(--line)}
+.tag.ok{color:#bff5d2;border-color:#1f7a45;background:#0d2b1b}.tag.bad{color:#ffd0d0;border-color:#7a2a2a;background:#2b0f0f}.tag.stale{color:#fff0b3;border-color:#7a6a1a;background:#2a2408}
+.note{color:var(--muted);font-size:13px}
+.panel{margin-top:14px;padding:16px;border-radius:16px;border:1px solid var(--line);background:var(--bg2)}
+.panel h2{font-size:15px;margin:0 0 10px}
+.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:6px 0 12px}
+.btn{background:#16295c;color:var(--text);border:1px solid var(--line);border-radius:9px;padding:8px 13px;font:inherit;cursor:pointer}
+.btn:hover{border-color:var(--accent)}
+.btn.sel{background:#1d3c86;border-color:var(--accent)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+input[type=text],input[type=password]{background:#081231;border:1px solid var(--line);color:var(--text);border-radius:9px;padding:8px 10px;font:inherit;min-width:0}
+input.invalid{border-color:var(--bad)}
+input:focus,.btn:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.err{color:#ffb4b4;font-size:13px}
+.okmsg{color:#a7f3c4;font-size:13px}
+label.cb{display:inline-flex;gap:6px;align-items:center;font-size:13px;color:var(--muted);cursor:pointer}
+details{margin-top:14px}
+summary{cursor:pointer;color:#b9c8ee}
+.hint{color:var(--muted);font-size:13px}
+.foot{color:var(--muted);font-size:12px;margin-top:18px}
+.step{display:flex;gap:12px;padding:12px;border:1px solid var(--line);border-radius:12px;margin:8px 0;opacity:.6;transition:opacity .2s}
+.step.cur{opacity:1;border-color:var(--accent);background:#132a5e;box-shadow:0 0 0 1px var(--accent)}
+.step.done{opacity:.8}
+.step .num{flex:none;width:28px;height:28px;border-radius:50%;background:#1d3c86;display:grid;place-items:center;font-weight:700}
+.step.done .num{background:#15803d;font-size:0}.step.done .num::after{content:'✓';font-size:15px}
+.step.cur .num{background:var(--accent)}
+.sbody{flex:1;min-width:0}.sbody ol{margin:6px 0;padding-left:20px}.sbody li{margin:3px 0}
+.done-box{padding:12px;border:1px solid #1f7a45;border-radius:12px;background:#0d2b1b}
+.botbtn{display:inline-block;font-size:16px;padding:10px 16px;text-decoration:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Fluid Liquidity Tracker</h1>
+  <div class="sub">Монитор свободной ликвидности · Fluid Lite · USDC · Ethereum</div>
+  <div class="chips">
+    <span class="chip" id="chipRun"><span class="dot"></span><span id="runTxt">Остановлен</span></span>
+    <span class="chip" id="chipRpc"><span class="dot"></span><span>RPC: <b id="rpcTxt">—</b></span></span>
+    <span class="chip">Проверка: <b id="lastTxt">—</b></span>
+    <span class="chip">Следующая: <b id="nextTxt">—</b></span>
+  </div>
+  <div class="banner" id="banner" aria-live="polite"></div>
+
+  <section class="main" id="mainCard" aria-label="Свободная ликвидность">
+    <div class="lbl"><span>Свободная ликвидность для вывода</span><span class="tag" id="stTag">нет данных</span></div>
+    <div class="big" id="vLiq">—</div>
+    <div class="note" id="nLiq">Загрузка данных из блокчейна…</div>
+    <div class="note" id="nSent"></div>
+  </section>
+
+  <section class="panel">
+    <h2>Порог: сообщение, когда свободно не меньше</h2>
+    <div class="row">
+      <button class="btn" data-thr="100">100</button><button class="btn" data-thr="500">500</button><button class="btn" data-thr="1000">1 000</button><button class="btn" data-thr="2500">2 500</button>
+      <input type="text" id="inThr" placeholder="своя сумма" inputmode="decimal" style="width:130px" aria-label="Свой порог в USDC">
+      <button class="btn" id="btnThr">OK</button>
+      <span class="hint">USDC · сейчас: <b id="thrTxt">—</b></span>
+    </div>
+    <div class="err" id="errThr"></div>
+
+    <h2>Как часто проверять</h2>
+    <div class="row">
+      <button class="btn" data-int="60">1 мин</button><button class="btn" data-int="600">10 мин</button><button class="btn" data-int="1800">30 мин</button>
+      <input type="text" id="inInt" placeholder="своё, мин" inputmode="numeric" style="width:110px" aria-label="Свой интервал в минутах">
+      <button class="btn" id="btnInt">OK</button>
+    </div>
+    <div class="err" id="errInt"></div>
+
+    <div class="row" style="margin-top:14px">
+      <button class="btn primary" id="btnRun">Старт</button>
+      <button class="btn" id="btnCheck">Проверить сейчас</button>
+    </div>
+  </section>
+
+  <section class="panel" id="tgPanel">
+    <h2>Уведомления в Telegram</h2>
+
+    <div id="tgDone" class="done-box" hidden>
+      <div class="okmsg" style="font-size:15px">✓ Telegram подключён<span id="tgDoneName"></span>. Сообщения о пороге будут приходить вашему боту.</div>
+      <div class="row" style="margin:10px 0 0">
+        <button class="btn" id="btnTgTest">Тестовое сообщение</button>
+        <button class="btn" id="btnReconnect">Подключить другого бота</button>
+      </div>
+    </div>
+
+    <div id="tgSteps">
+      <div class="hint" style="margin-bottom:6px">Подключение занимает 2–3 минуты и делается один раз. Выполняйте шаги по порядку — текущий шаг подсвечен.</div>
+
+      <div class="step" id="st1"><div class="num">1</div><div class="sbody">
+        <b>Создайте своего бота в Telegram</b>
+        <ol class="hint">
+          <li>Откройте в Telegram официального бота <a href="https://t.me/BotFather" target="_blank" rel="noopener noreferrer"><b>@BotFather</b></a> (с синей галочкой) и нажмите <b>START</b>.</li>
+          <li>Отправьте ему команду <code>/newbot</code>.</li>
+          <li>Он спросит <b>имя</b> бота — напишите любое, например <i>Fluid монитор</i>.</li>
+          <li>Он спросит <b>логин</b> — латиницей, обязательно заканчивается на <code>bot</code>, например <i>fluid_monitor_ivan_bot</i>. Если занят — придумайте другой.</li>
+          <li>BotFather ответит «Done! Congratulations…». Под строкой <i>«Use this token to access the HTTP API»</i> будет <b>токен</b> вида <code>123456789:AAH…</code> — скопируйте его целиком.</li>
+        </ol>
+        <div class="hint">Токен — это пароль от вашего бота. Никому его не пересылайте.</div>
+      </div></div>
+
+      <div class="step" id="st2"><div class="num">2</div><div class="sbody">
+        <b>Вставьте токен сюда</b>
+        <div class="row" style="margin:8px 0 4px"><input type="password" id="inTok" placeholder="123456789:AAH…" autocomplete="off" spellcheck="false" style="flex:1"><button class="btn" id="btnEye" type="button" title="Показать токен" aria-label="Показать токен" aria-pressed="false">👁</button><button class="btn" id="btnTokClr">Очистить</button></div>
+        <div class="hint" id="tokHint"></div>
+        <label class="cb" style="margin-top:6px"><input type="checkbox" id="cbRemember"> Запомнить токен в этом браузере (рекомендуется — иначе после закрытия вкладки подключать заново)</label>
+      </div></div>
+
+      <div class="step" id="st3"><div class="num">3</div><div class="sbody">
+        <b>Нажмите кнопку</b>
+        <div class="row" style="margin:8px 0 0"><button class="btn primary" id="btnConnect">Подключить Telegram</button><span class="hint" id="chatState"></span></div>
+      </div></div>
+
+      <div class="step" id="st4"><div class="num">4</div><div class="sbody">
+        <b>Напишите своему боту «привет»</b>
+        <div class="hint">Telegram не разрешает боту писать первым, поэтому один раз напишите ему сами.</div>
+        <div id="botLinkBox" class="hint" style="margin:8px 0">Кнопка со ссылкой на вашего бота появится здесь после шага 3.</div>
+        <ol class="hint">
+          <li>Нажмите кнопку выше. Если браузер спросит «Открыть приложение Telegram?» — нажмите <b>«Открыть»</b>.</li>
+          <li>В Telegram откроется чат с вашим ботом. Нажмите <b>START</b> внизу или напишите <b>привет</b> и отправьте.</li>
+          <li>Вернитесь на эту страницу. Через несколько секунд появится <b>«✓ Telegram подключён»</b>, а бот пришлёт вам «✅ Монитор ликвидности Fluid Lite подключён».</li>
+        </ol>
+      </div></div>
+    </div>
+
+    <div id="tgMsg" class="hint" style="margin-top:8px"></div>
+  </section>
+
+  <div class="row" style="margin-top:14px">
+    <a class="btn primary" style="text-decoration:none" href="https://fluid.io/1/lite" target="_blank" rel="noopener noreferrer">Открыть Fluid для вывода</a>
+    <a class="btn" style="text-decoration:none" href="https://fluid.io/1/lite/usdc/status" target="_blank" rel="noopener noreferrer">Статус Fluid Lite</a>
+  </div>
+
+  <details><summary>Как это работает и ограничения</summary>
+    <div class="hint">
+      <p>Монитор читает контракт хранилища Fluid Lite USDC (<a href="https://etherscan.io/address/0x273DA948ACa9261043fbdb2a857BC255ECC29012#code" target="_blank" rel="noopener noreferrer">0x273D…9012</a>): свободную ликвидность (<code>getIdleBalance</code>, та же цифра «Assets» у Lite Vault на странице статуса Fluid) с учётом лимита fUSDC и паузы выводов. Вывести можно только из этого свободного остатка.</p>
+      <p>Сообщение отправляется один раз, когда ликвидность достигает порога. Пока она остаётся выше, повторов нет. Когда опускается ниже, следующий подъём даст новое сообщение. Ошибка сети не считается нулём и сообщений не вызывает.</p>
+      <p>Работает, пока вкладка открыта и компьютер не спит. После пробуждения проверка выполняется сразу. Ликвидность может уйти раньше, чем вы отправите транзакцию.</p>
+      <p>Только чтение: нет кошелька, ключей, подписи и транзакций. Токен отправляется только на api.telegram.org.</p>
+    </div>
+  </details>
+  <div class="foot">v<span id="ver"></span> · информационный инструмент, не гарантирует возможность вывода.</div>
+</div>
+
+<script id="core">
+/*__CORE__*/
+</script>
+<script id="app">
+(function () {
+'use strict';
+const C = window.DLM_CORE;
+const $ = id => document.getElementById(id);
+
+// Verified 2026-12-08 from file:// (origin null) in Chrome: CORS OK, eth_call at a block tag OK.
+// Rejected: 1rpc.io (timeouts), eth.drpc.org (HTTP 429), rpc.flashbots.net (HTTP 403), eth.blockrazor.xyz (CORS), rpc.ankr.com (API key).
+const RPCS = ['https://ethereum-rpc.publicnode.com', 'https://mainnet.gateway.tenderly.co', 'https://eth-mainnet.public.blastapi.io', 'https://rpc.mevblocker.io'];
+const LS = 'dlm.simple.v1';
+
+let lsOk = false; try { localStorage.setItem('dlm.t', '1'); localStorage.removeItem('dlm.t'); lsOk = true; } catch (e) {}
+const S = { threshold: 500000000n, interval: 600, chatId: '', chatName: '', token: '', remember: false, running: false, armed: true, lastSent: null };
+let inFlight = false, timer = null, nextAt = null, gen = 0, ep = 0, fails = 0, last = null, lastErr = null;
+
+function load() {
+  if (!lsOk) return;
+  try {
+    const o = JSON.parse(localStorage.getItem(LS) || '{}');
+    const t = C.parseUsdc(o.threshold); if (t.ok) S.threshold = t.value;
+    if (Number.isInteger(o.interval) && o.interval >= 60 && o.interval <= 86400 && o.interval % 60 === 0) S.interval = o.interval;
+    if (typeof o.chatId === 'string' && /^-?\d{3,20}$/.test(o.chatId)) S.chatId = o.chatId; // ignore junk saved by older versions if (typeof o.chatName === 'string') S.chatName = o.chatName;
+    if (o.remember && typeof o.token === 'string') { S.remember = true; S.token = o.token; }
+    S.running = !!o.running; S.armed = o.armed !== false; S.lastSent = o.lastSent || null;
+  } catch (e) {}
+}
+function save() {
+  if (!lsOk) return;
+  try {
+    localStorage.setItem(LS, JSON.stringify({ threshold: (Number(S.threshold) / 1e6).toString(), interval: S.interval, chatId: S.chatId, chatName: S.chatName,
+      remember: S.remember, token: S.remember ? S.token : undefined, running: S.running, armed: S.armed, lastSent: S.lastSent }));
+  } catch (e) {}
+}
+const fmt = v => C.fmtUsdc(v, { maxFrac: 2 });
+const utc = ms => new Date(ms).toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
+const ivTxt = s => { const m = s / 60; return m < 60 || m % 60 ? m + ' мин' : (m / 60) + ' ч'; };
+
+/* ---------- Telegram (simple POST, no CORS preflight; only api.telegram.org) ---------- */
+async function tgOnce(text) {
+  const tok = S.token.trim(), chat = S.chatId.trim();
+  if (!/^\d+:[A-Za-z0-9_-]{20,}$/.test(tok)) return { ok: false, final: true, why: 'Не указан или неверный Bot Token' };
+  if (!/^-?\d+$|^@[A-Za-z0-9_]{5,}$/.test(chat)) return { ok: false, final: true, why: 'Telegram не подключён — нажмите «Подключить Telegram»' };
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 15000);
+  let res, j = null;
+  try { res = await fetch('https://api.telegram.org/bot' + tok + '/sendMessage', { method: 'POST', body: new URLSearchParams({ chat_id: chat, text, disable_web_page_preview: 'true' }), signal: ctl.signal, credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store' }); }
+  catch (e) { clearTimeout(t); return { ok: false, final: false, why: 'нет связи с Telegram' }; }
+  clearTimeout(t);
+  try { j = await res.json(); } catch (e) {}
+  if (res.ok && j && j.ok === true) return { ok: true };
+  if (res.status === 401) return { ok: false, final: true, why: 'Неверный токен бота (401)' };
+  if (res.status === 403) return { ok: false, final: true, why: 'Бот не может писать вам (403): откройте бота, нажмите Start и «Подключить Telegram»' };
+  if (res.status === 400) return { ok: false, final: true, why: 'Чат не найден (400) — нажмите «Подключить Telegram» ещё раз' };
+  if (res.status === 429) return { ok: false, final: false, retryAfter: (j && j.parameters && j.parameters.retry_after) || 10, why: 'лимит Telegram (429)' };
+  return { ok: false, final: false, why: 'Telegram HTTP ' + res.status };
+}
+async function tgSend(text) {
+  let r;
+  for (const d of [0, 5, 30, 120]) {
+    const wait = r && r.retryAfter ? r.retryAfter : d;
+    if (wait) await new Promise(x => setTimeout(x, wait * 1000));
+    r = await tgOnce(text);
+    if (r.ok || r.final) break;
+  }
+  return r;
+}
+
+/* ---------- check ---------- */
+async function check() {
+  if (inFlight) return;
+  inFlight = true; const myGen = gen; clearTimeout(timer); nextAt = null; renderTimes();
+  const thr = S.threshold; let snap = null, err = null;
+  for (let i = 0; i < RPCS.length && !snap; i++) {
+    const url = RPCS[(ep + i) % RPCS.length];
+    try { snap = await C.readSnapshot(url, { wallet: '', mode: 'general', threshold: thr }, { timeoutMs: 10000 }); ep = (ep + i) % RPCS.length; }
+    catch (e) { err = e; }
+  }
+  inFlight = false;
+  if (myGen !== gen) { schedule(0); return; } // threshold changed meanwhile — recheck with the new one
+  if (snap) {
+    fails = 0; last = snap; lastErr = null;
+    const r = C.alertStep({ armed: S.armed }, { valid: true, meets: snap.liquidity >= thr });
+    S.armed = r.state.armed; save();
+    if (r.fire) notify(snap, thr);
+  } else { fails++; lastErr = err; }
+  render();
+  if (S.running) schedule(snap ? S.interval * 1000 : Math.min(60000 * Math.pow(2, fails - 1), S.interval * 1000, 600000));
+}
+async function notify(snap, thr) {
+  const text = '🟢 Fluid Lite USDC — свободная ликвидность достигла порога\n' +
+    'Свободно: ' + fmt(snap.liquidity) + ' USDC\nПорог: ' + fmt(thr) + ' USDC\n' +
+    'Блок: ' + snap.blockNumber + ' | ' + utc(snap.readAt) + '\nhttps://fluid.io/1/lite\n' +
+    'Ликвидность общая для всех вкладчиков и может уйти до вашей транзакции.';
+  $('nSent').className = 'note'; $('nSent').textContent = 'Порог достигнут — отправка в Telegram…';
+  const r = await tgSend(text);
+  if (r.ok) { S.lastSent = Date.now(); save(); }
+  $('nSent').className = r.ok ? 'okmsg' : 'err';
+  $('nSent').textContent = r.ok ? 'Сообщение в Telegram отправлено ' + new Date(S.lastSent).toLocaleString() : 'Порог достигнут, но Telegram не доставил: ' + r.why;
+}
+function schedule(ms) {
+  clearTimeout(timer);
+  if (!S.running && ms > 0) { nextAt = null; renderTimes(); return; }
+  nextAt = Date.now() + ms; timer = setTimeout(check, ms); renderTimes();
+}
+
+/* ---------- render ---------- */
+function renderTimes() {
+  $('lastTxt').textContent = last ? new Date(last.readAt).toLocaleTimeString() : '—';
+  if (inFlight) { $('nextTxt').textContent = 'идёт…'; return; }
+  if (!nextAt) { $('nextTxt').textContent = '—'; return; }
+  const s = Math.max(0, Math.ceil((nextAt - Date.now()) / 1000));
+  $('nextTxt').textContent = s < 120 ? s + ' с' : s < 7200 ? Math.ceil(s / 60) + ' мин' : (s / 3600).toFixed(1) + ' ч';
+}
+function render() {
+  $('thrTxt').textContent = fmt(S.threshold);
+  document.querySelectorAll('[data-thr]').forEach(b => b.classList.toggle('sel', C.parseUsdc(b.dataset.thr).value === S.threshold));
+  let preset = false; document.querySelectorAll('[data-int]').forEach(b => { const on = +b.dataset.int === S.interval; preset = preset || on; b.classList.toggle('sel', on); });
+  if (!preset && document.activeElement !== $('inInt')) $('inInt').value = S.interval / 60;
+  $('inInt').classList.toggle('sel', !preset);
+  $('btnRun').textContent = S.running ? 'Стоп' : 'Старт'; $('btnRun').classList.toggle('primary', !S.running);
+  $('chipRun').className = 'chip ' + (S.running ? 's-ok' : ''); $('runTxt').textContent = S.running ? 'Работает · каждые ' + ivTxt(S.interval) : 'Остановлен';
+  $('chipRpc').className = 'chip ' + (lastErr ? 's-bad' : last ? 's-ok' : ''); $('rpcTxt').textContent = lastErr ? 'ошибка' : last ? last.rpc : '—';
+  $('banner').textContent = lastErr ? 'Проверка не удалась: ' + lastErr.message + '. Ошибка не считается нулём, сообщения не отправляются. Повтор автоматически.' + (last ? ' Значение ниже — от прошлой успешной проверки.' : '') : '';
+  if (last) {
+    const ok = last.liquidity >= S.threshold, stale = !!lastErr;
+    $('mainCard').className = 'main ' + (stale ? 'stale' : ok ? 'ok' : 'bad');
+    $('stTag').className = 'tag ' + (stale ? 'stale' : ok ? 'ok' : 'bad');
+    $('stTag').textContent = stale ? 'устарело' : ok ? '● порог достигнут' : '✕ ниже порога';
+    $('vLiq').innerHTML = fmt(last.liquidity) + ' <small>USDC</small>';
+    $('nLiq').textContent = (last.paused ? 'Выводы приостановлены контрактом. ' : '') + 'Блок ' + last.blockNumber + ' · ' + utc(last.blockTs * 1000) + ' · ' + last.rpc;
+  }
+  if (S.lastSent && !$('nSent').textContent) $('nSent').textContent = 'Последнее сообщение в Telegram: ' + new Date(S.lastSent).toLocaleString();
+  renderTimes();
+}
+function changed() { gen++; save(); render(); if (S.running) schedule(0); }
+
+/* ---------- wiring ---------- */
+load();
+$('ver').textContent = C.VERSION;
+$('inTok').value = S.token; $('cbRemember').checked = S.remember; checkToken();
+const setThr = raw => {
+  const r = C.parseUsdc(raw); $('errThr').textContent = r.ok ? '' : r.error; $('inThr').classList.toggle('invalid', !r.ok);
+  if (!r.ok || r.value === S.threshold) return;
+  S.threshold = r.value; S.armed = true; changed(); // new threshold — fresh check, new message if already reached
+};
+document.querySelectorAll('[data-thr]').forEach(b => b.onclick = () => { $('inThr').value = ''; setThr(b.dataset.thr); });
+$('btnThr').onclick = () => setThr($('inThr').value);
+$('inThr').onkeydown = e => { if (e.key === 'Enter') setThr($('inThr').value); };
+const setInt = sec => { S.interval = sec; $('errInt').textContent = ''; $('inInt').classList.remove('invalid'); changed(); };
+document.querySelectorAll('[data-int]').forEach(b => b.onclick = () => { $('inInt').value = ''; setInt(+b.dataset.int); });
+const customInt = () => {
+  const v = $('inInt').value.trim();
+  if (!/^\d+$/.test(v) || +v < 1 || +v > 1440) { $('errInt').textContent = 'Введите целое число минут от 1 до 1440'; $('inInt').classList.add('invalid'); return; }
+  setInt(+v * 60);
+};
+$('btnInt').onclick = customInt;
+$('inInt').onkeydown = e => { if (e.key === 'Enter') customInt(); };
+$('btnRun').onclick = () => { S.running = !S.running; if (!S.running) { clearTimeout(timer); nextAt = null; } save(); render(); if (S.running) schedule(0); };
+$('btnCheck').onclick = () => check();
+const EYE_OPEN = '👁', EYE_SHUT = '🙈';
+$('btnEye').onclick = () => {
+  const show = $('inTok').type === 'password';
+  $('inTok').type = show ? 'text' : 'password';
+  $('btnEye').textContent = show ? EYE_SHUT : EYE_OPEN;
+  $('btnEye').title = show ? 'Скрыть токен' : 'Показать токен'; $('btnEye').setAttribute('aria-label', $('btnEye').title);
+  $('btnEye').setAttribute('aria-pressed', String(show));
+};
+function checkToken() {
+  const raw = $('inTok').value, t = raw.trim(), h = $('tokHint');
+  if (!raw) { h.className = 'hint'; h.textContent = ''; $('inTok').classList.remove('invalid'); return; }
+  let why = '';
+  if (/[<>]/.test(t)) why = 'уберите угловые скобки < >';
+  else if (/^bot/i.test(t)) why = 'уберите слово «bot» в начале — нужен только сам токен';
+  else if (/^https?:/i.test(t) || t.includes('/')) why = 'вставлена ссылка, а нужен только токен';
+  else if (/\s/.test(t)) why = 'внутри есть пробел или перенос строки';
+  else if (!t.includes(':')) why = 'нет двоеточия — токен выглядит как 123456789:AAH…';
+  else if (!/^\d+:/.test(t)) why = 'до двоеточия должны быть только цифры';
+  else if (!/^\d+:[A-Za-z0-9_-]{30,}$/.test(t)) why = 'после двоеточия слишком мало символов или недопустимые символы — скопируйте целиком';
+  $('inTok').classList.toggle('invalid', !!why);
+  h.className = why ? 'err' : 'okmsg';
+  h.textContent = why ? 'Похоже на ошибку: ' + why : '✓ Формат токена верный (' + t.length + ' символов).' + (S.chatId ? '' : ' Переходите к шагу 3.');
+  if (raw !== t) h.textContent += ' Пробелы по краям будут убраны автоматически.';
+}
+$('inTok').oninput = () => { S.token = $('inTok').value.trim(); save(); checkToken(); updateSteps(); };
+$('cbRemember').onchange = () => { S.remember = $('cbRemember').checked; save(); };
+$('btnTokClr').onclick = () => { clearInterval(pollTimer); pollTimer = null; $('inTok').value = ''; S.token = ''; S.chatId = ''; S.chatName = ''; save(); renderChat(); checkToken(); $('tgMsg').className = 'hint'; $('tgMsg').textContent = 'Токен удалён'; };
+$('btnTgTest').onclick = async () => {
+  S.token = $('inTok').value.trim(); save();
+  if (!S.chatId) { say('err', 'Сначала подключите Telegram по шагам выше.'); return; }
+  $('btnTgTest').disabled = true; $('tgMsg').className = 'hint'; $('tgMsg').textContent = 'Отправка…';
+  const r = await tgOnce('✅ Монитор ликвидности Fluid Lite: тестовое сообщение. Связь работает.');
+  $('btnTgTest').disabled = false; $('tgMsg').className = r.ok ? 'okmsg' : 'err';
+  $('tgMsg').textContent = r.ok ? 'Доставлено (Telegram подтвердил)' : 'Ошибка: ' + r.why;
+};
+/* ---------- Connect Telegram: detect chat automatically (no manual Chat ID) ---------- */
+let pollTimer = null, showSteps = false;
+const tgApi = (method) => fetch('https://api.telegram.org/bot' + S.token.trim() + '/' + method, { credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store' })
+  .then(async r => ({ status: r.status, j: await r.json().catch(() => null) }));
+function say(kind, html) { $('tgMsg').className = kind; $('tgMsg').innerHTML = html; }
+const escH = x => String(x).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function updateSteps() {
+  const tokOk = /^\d+:[A-Za-z0-9_-]{30,}$/.test(($('inTok').value || '').trim());
+  const connected = !!S.chatId && !!(S.token || '').trim(), waiting = !!pollTimer; // chat saved but token forgotten → reconnect needed
+  $('tgDone').hidden = !connected || showSteps;
+  $('tgSteps').hidden = connected && !showSteps;
+  const st = { st1: tokOk || connected ? 'done' : 'cur', st2: tokOk ? 'done' : 'cur', st3: waiting || connected ? 'done' : tokOk ? 'cur' : '', st4: connected ? 'done' : waiting ? 'cur' : '' };
+  if (!tokOk && !connected) st.st1 = 'cur';
+  if (st.st1 === 'cur') st.st2 = '';
+  for (const k in st) $(k).className = 'step ' + st[k];
+  $('tgDoneName').textContent = S.chatName ? ' (чат: ' + S.chatName + ')' : '';
+}
+function renderChat() { if (S.chatId && !/^-?\d{3,20}$/.test(S.chatId)) S.chatId = ''; $('chatState').textContent = S.chatId ? '✓ подключено' + (S.chatName ? ': ' + S.chatName : '') : pollTimer ? '⏳ жду сообщения боту…' : 'не подключено'; $('chatState').className = S.chatId ? 'okmsg' : 'hint'; updateSteps(); }
+async function findChat() {
+  const u = await tgApi('getUpdates');
+  if (u.status === 401 || u.status === 404) return { err: 'Telegram не принял токен (' + u.status + '). Проверьте его кнопкой 👁 и скопируйте из @BotFather заново.' };
+  if (u.status === 409) {
+    const d = String((u.j && u.j.description) || '');
+    if (/webhook/i.test(d)) return { err: 'У этого бота включён webhook (бот уже используется другой программой). Создайте отдельного бота для монитора через @BotFather.' };
+    return { conflict: true }; // "terminated by other getUpdates request": another tab/program polls this bot right now
+  }
+  if (!u.j || !u.j.ok) return { err: 'Ошибка Telegram: ' + escH((u.j && u.j.description) || 'HTTP ' + u.status) };
+  let chat = null;
+  for (const x of u.j.result || []) { const m = x.message || x.edited_message || x.my_chat_member || x.channel_post; if (m && m.chat) chat = m.chat; }
+  return { chat };
+}
+async function connect() {
+  clearInterval(pollTimer); pollTimer = null;
+  S.token = $('inTok').value.trim(); S.chatId = ''; S.chatName = ''; save(); renderChat();
+  if (!/^\d+:[A-Za-z0-9_-]{30,}$/.test(S.token)) return say('err', 'Сначала вставьте токен бота целиком (проверьте кнопкой 👁).');
+  $('btnConnect').disabled = true; say('hint', 'Проверяю токен…');
+  try {
+    const me = await tgApi('getMe');
+    if (!me.j || !me.j.ok) return say('err', me.status === 401 || me.status === 404 ? 'Telegram не принял токен. Проверьте его кнопкой 👁 и скопируйте из @BotFather заново.' : 'Ошибка Telegram: HTTP ' + me.status);
+    const bot = me.j.result.username;
+    const done = async chat => {
+      clearInterval(pollTimer); pollTimer = null; showSteps = false;
+      S.chatId = String(chat.id); S.chatName = [chat.first_name, chat.last_name].filter(Boolean).join(' ') || chat.title || chat.username || ''; save(); renderChat(); checkToken();
+      const r = await tgOnce('✅ Монитор ликвидности Fluid Lite подключён. Сюда придёт сообщение, когда свободная ликвидность достигнет порога.');
+      say(r.ok ? 'okmsg' : 'err', r.ok ? 'Готово! Проверьте Telegram — там сообщение «✅ Монитор ликвидности Fluid Lite подключён».' : 'Чат найден, но отправка не удалась: ' + escH(r.why));
+    };
+    let f = await findChat();
+    for (let k = 0; k < 3 && f.conflict; k++) { await new Promise(r => setTimeout(r, 2500)); f = await findChat(); }
+    if (f.err) return say('err', f.err);
+    if (f.chat) return done(f.chat);
+    const conflictNote = '<br><b>Похоже, монитор открыт ещё в одной вкладке</b> — закройте лишние вкладки, оставьте одну.';
+    const link = /^[A-Za-z0-9_]{5,}$/.test(bot) ? 'https://t.me/' + bot : '';
+    $('botLinkBox').innerHTML = link ? '<a class="btn primary botbtn" href="' + link + '" target="_blank" rel="noopener noreferrer">👉 Открыть бота @' + escH(bot) + ' в Telegram</a>' : 'Найдите в Telegram бота @' + escH(bot);
+    say('hint', '✓ Токен принят, ваш бот — <b>@' + escH(bot) + '</b>. Теперь <b>шаг 4</b>: откройте бота и напишите ему «привет». Жду вашего сообщения… (до 5 минут, эту страницу не закрывайте)' + (f.conflict ? conflictNote : ''));
+    const until = Date.now() + 5 * 60e3;
+    setTimeout(renderChat, 0);
+    pollTimer = setInterval(async () => {
+      if (Date.now() > until) { clearInterval(pollTimer); pollTimer = null; renderChat(); return say('err', 'Не дождался сообщения боту @' + escH(bot) + '. Нажмите Start в чате с ним и снова «Подключить Telegram».'); }
+      try {
+        const g = await findChat();
+        if (g.chat) return done(g.chat);
+        if (g.err) { clearInterval(pollTimer); pollTimer = null; return say('err', g.err); }
+        if (g.conflict && !$('tgMsg').innerHTML.includes('ещё в одной вкладке')) $('tgMsg').insertAdjacentHTML('beforeend', conflictNote);
+      } catch (e) { /* retry next tick */ }
+    }, 3000);
+  } catch (e) { say('err', 'Нет связи с Telegram — попробуйте ещё раз.'); }
+  finally { $('btnConnect').disabled = false; }
+}
+$('btnConnect').onclick = connect;
+$('btnReconnect').onclick = () => { showSteps = true; S.chatId = ''; S.chatName = ''; save(); $('tgMsg').textContent = ''; $('botLinkBox').textContent = 'Кнопка со ссылкой на вашего бота появится здесь после шага 3.'; renderChat(); };
+renderChat();
+// After sleep/background: if a check is overdue, run it now
+setInterval(() => { renderTimes(); if (S.running && !inFlight && nextAt && Date.now() >= nextAt + 2000) check(); }, 1000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.running && !inFlight && nextAt && Date.now() >= nextAt) check(); });
+window.addEventListener('online', () => { if (S.running && lastErr && !inFlight) check(); });
+render();
+if (S.running) schedule(0); // resume after reopening the file
+else check(); // show current liquidity right away on open (one check, no loop)
+})();
+</script>
+</body>
+</html>
