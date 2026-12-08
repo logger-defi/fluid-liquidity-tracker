@@ -591,6 +591,7 @@ async function tgSend(text) {
 }
 
 /* ---------- check ---------- */
+const tgReady = () => /^-?\d{3,20}$/.test(S.chatId) && /^\d+:[A-Za-z0-9_-]{20,}$/.test((S.token || '').trim());
 async function check() {
   if (inFlight) return;
   inFlight = true; const myGen = gen; clearTimeout(timer); nextAt = null; renderTimes();
@@ -608,6 +609,8 @@ async function check() {
       const x = S.v[k]; if (!x.on) { x.armed = true; continue; }
       const thr = x.threshold;
       const r = C.alertStep({ armed: x.armed }, { valid: true, meets: VAULTS[k].liq(snap) >= thr });
+      // Telegram not connected yet: don't spend the alert — it will be sent once Telegram is connected
+      if (r.fire && !tgReady()) { sentMsg[k] = { cls: 'hint', text: 'Порог достигнут. Подключите Telegram ниже — сообщение придёт после подключения.' }; continue; }
       x.armed = r.state.armed;
       if (r.fire) notify(k, snap, thr);
     }
@@ -778,6 +781,7 @@ async function connect() {
       clearInterval(pollTimer); pollTimer = null; showSteps = false;
       S.chatId = String(chat.id); S.chatName = [chat.first_name, chat.last_name].filter(Boolean).join(' ') || chat.title || chat.username || ''; save(); renderChat(); checkToken();
       const r = await tgOnce('✅ Монитор ликвидности Fluid Lite подключён. Сюда придёт сообщение, когда свободная ликвидность USDC или ETH достигнет порога.');
+      if (r.ok) { for (const k of KEYS) sentMsg[k] = null; check(); } // deliver alerts that were waiting for Telegram
       say(r.ok ? 'okmsg' : 'err', r.ok ? 'Готово! Проверьте Telegram — там сообщение «✅ Монитор ликвидности Fluid Lite подключён».' : 'Чат найден, но отправка не удалась: ' + escH(r.why));
     };
     let f = await findChat();

@@ -29,12 +29,19 @@ try {
   // RPC endpoints from null origin
   const rpcs = await ev(`(async()=>{const L=['https://ethereum-rpc.publicnode.com','https://mainnet.gateway.tenderly.co','https://eth-mainnet.public.blastapi.io','https://rpc.mevblocker.io'];const o={};for(const u of L){try{const s=await DLM_CORE.readSnapshot(u,{wallet:'',mode:'general',threshold:1n});o[u]='OK block '+s.blockNumber+' USDC '+DLM_CORE.fmtUsdc(s.liquidity,{maxFrac:2})+' stETH '+DLM_CORE.fmtEth(s.ethLiquidity,{maxFrac:2})}catch(e){o[u]='FAIL '+e.message}}return o})()`);
   for (const [u, r] of Object.entries(rpcs)) check('RPC ' + u, r.startsWith('OK'), r);
+  // Before Telegram is connected: a reached threshold must not be spent
+  await click('[data-v="eth"][data-thr="1"]'); await click('#btnCheck'); await sleep(5000);
+  const pre = await ev(`({sent:document.getElementById('sent_eth').textContent,armed:JSON.parse(localStorage.getItem('dlm.simple.v2')).v.eth.armed})`);
+  check('No Telegram yet: alert kept for later, no error', /Подключите Telegram/.test(pre.sent) && pre.armed === true, JSON.stringify(pre));
   const tg = await ev(`(async()=>{try{const r=await fetch('https://api.telegram.org/bot000000:INVALIDTOKENFORCORSPROBE000000/sendMessage',{method:'POST',body:new URLSearchParams({chat_id:'1',text:'x'})});const j=await r.json();return 'HTTP '+r.status+' '+j.description}catch(e){return 'FAIL '+e.message}})()`);
   check('Telegram API reachable from file:// (response readable)', /^HTTP 40[14]/.test(tg), tg);
   // Intercept Telegram in-page to count deliveries (no real bot needed)
   await ev(`(()=>{window.__f=window.fetch;window.__tg=[];window.fetch=(u,i)=>{if(String(u).startsWith('https://api.telegram.org/')){u=String(u);if(u.includes('/getMe'))return Promise.resolve(new Response('{"ok":true,"result":{"username":"Test_bot"}}'));if(u.includes('/getUpdates'))return Promise.resolve(new Response('{"ok":true,"result":[{"update_id":1,"message":{"chat":{"id":424242,"first_name":"T"}}}]}'));window.__tg.push(String(i.body));return Promise.resolve(new Response(JSON.stringify({ok:true,result:{}}),{status:200}))}return window.__f(u,i)}})()`);
   await ev(`(()=>{const t=document.getElementById('inTok');t.value='123456:TESTTOKENTESTTOKENTESTTOKENTESTTOKEN';t.dispatchEvent(new Event('input'));document.getElementById('btnConnect').click()})()`); await sleep(800);
   check('Connect Telegram → chat detected automatically', /Готово/.test(await ev(T('tgMsg'))), await ev(T('tgMsg')));
+  await sleep(5000);
+  const waiting = await ev(`window.__tg.map(x=>decodeURIComponent(x.replace(/\\+/g,' ')))`);
+  check('After connecting: waiting ETH alert delivered', waiting.some(x => /Fluid Lite ETH — свободная ликвидность/.test(x)), waiting.length + ' messages');
   await click('#btnTgTest'); await sleep(500);
   check('Test message button → delivered', /Доставлено/.test(await ev(T('tgMsg'))), await ev(T('tgMsg')));
   await ev('window.__tg=[]');
